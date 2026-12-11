@@ -1,36 +1,50 @@
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-var express = require("express");
-var fileuploader = require("express-fileupload");
-var mysql2 = require("mysql2");
+const express = require("express");
+const fileuploader = require("express-fileupload");
+const mysql2 = require("mysql2");
+const cloudinary = require("cloudinary").v2;
 
-var cloudinary = require("cloudinary").v2;
-
-// Configuration
-cloudinary.config({
-    cloud_name: 'dlq4peclq',
-    api_key: '673828536131176',
-    api_secret: 'zx6DlOo-hRMGxKwiCdV3ye4p3y8' // Click 'View API Keys' above to copy your API secret
-});
-
-var app = express();
-app.use(express.static("public"));
-
-app.use(fileuploader());
-
-app.use(express.urlencoded({ extended: true }));
-
+const app = express();
 const PORT = process.env.PORT || 2005;
-app.listen(PORT, () => console.log(`Server started on port ${PORT}`));
 
-let mysqlServer = mysql2.createConnection(
-  "mysql://avnadmin:AVNS_BGDTedcYccPkJZN9M_H@mysql-38684f1b-anjalibti10082004-479d.h.aivencloud.com:23163/myproject"
-);
+// Keep credentials outside source control. See .env.example.
+const requiredEnv = ["DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD",
+  "CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"];
+const missingEnv = requiredEnv.filter((key) => !process.env[key]);
+if (missingEnv.length) {
+  console.error(`Missing required environment variables: ${missingEnv.join(", ")}`);
+  process.exit(1);
+}
 
-mysqlServer.connect(function (err) {
-  if (err) console.log("Database connection error:", err.message);
-  else console.log("Connected to Aiven database server successfully");
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+  secure: true
 });
 
+app.use(express.static("public"));
+app.use(fileuploader());
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
+
+const mysqlServer = mysql2.createConnection({
+  host: process.env.DB_HOST,
+  port: Number(process.env.DB_PORT),
+  database: process.env.DB_NAME,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: true } : undefined
+});
+
+mysqlServer.connect((err) => {
+  if (err) {
+    console.error("Database connection error:", err.message);
+    return;
+  }
+  console.log("Connected to MySQL database.");
+});
+
+app.listen(PORT, () => console.log(`Server started on port ${PORT}`));
 
 
 app.get("/", function (req, resp) {
